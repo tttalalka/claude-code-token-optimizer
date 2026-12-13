@@ -8,8 +8,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("3-Tier Opus/Sonnet/Haiku Quota Shield, Backup, Reset & Hook Installer for Claude Code")]
 [assembly: AssemblyCompany("Fcetin")]
 [assembly: AssemblyProduct("ClaudeCodeOptimizerSetup")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 namespace ClaudeCodeOptimizer
 {

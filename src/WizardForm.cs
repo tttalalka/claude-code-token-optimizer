@@ -59,7 +59,7 @@ namespace ClaudeCodeOptimizer
             _vsCodeOverride = vsCodeOverride;
             _smokeTestMode = smokeTestMode;
 
-            Text = "Claude Code Token & Speed Optimizer — Setup Wizard v1.0";
+            Text = "Claude Code Token & Speed Optimizer — Setup Wizard v1.0.1";
             ClientSize = new Size(880, 560);
             MinimumSize = new Size(860, 540);
             StartPosition = FormStartPosition.CenterScreen;

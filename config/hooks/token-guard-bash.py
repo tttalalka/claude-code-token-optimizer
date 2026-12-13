@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Claude Code PreToolUse Bash guard + transparent RTK output compression.
+"""Claude Code PreToolUse Bash guard (Auto-Mode safe).
 
 1. Blocks pure file-reading via Bash (`cat`, `sed -n`, `head` on source files)
    so Claude uses native `Read` (with offset/limit) instead of bypassing Read guards.
-2. Transparently rewrites safe, noisy CLI commands (`git status/diff/log/show`,
-   `gh pr/issue/run list/view`, `ls`, `grep`, `tsc`, `npm run typecheck`, etc.)
-   through `rtk hook claude` over JSON stdin (preserving Windows path quotes and
-   supporting compound `cd ... && ...` chains), WITHOUT auto-allowing permissions
-   and WITHOUT touching `vitest` (`rtk vitest` breaks `vitest related`) or
-   mutating remote/release actions (`git push`, `gh pr merge`, `gh release`, etc.).
+2. Auto-Mode safety: By default, does NOT mutate `tool_input` via `updatedInput`.
+   In Claude Code Auto Mode, mutating `command` in a PreToolUse hook AFTER the
+   server-side Auto Mode classifier reviews the call triggers `auto_mode_reissue_asked`,
+   wasting an entire extra API turn (~85k cache-read tokens) to re-submit the command.
+   (Non-Auto-Mode CLI users may opt into hook-level RTK rewriting by setting
+   `CLAUDE_ENABLE_RTK_REWRITE=1`, which is skipped automatically when `permission_mode == 'auto'`).
 """
 import json
 import os
@@ -19,9 +19,6 @@ import sys
 
 RTK_FALLBACK = os.path.expanduser("~/.claude/bin/rtk.exe")
 
-# Never rewrite external/mutating commands (preserve exact approval prompts)
-# and never rewrite `vitest` (`rtk vitest` prepends `run`, breaking `vitest related`,
-# and `--reporter=dot` is already compact).
 SKIP_REWRITE_RE = re.compile(
     r"(?:git\s+(?:push|reset|clean|checkout\s+--)|"
     r"gh\s+(?:pr\s+(?:merge|create|close|edit|review)|release\s+(?:create|delete|upload|edit)|issue\s+(?:create|close|delete|edit))|"
@@ -72,9 +69,13 @@ def main() -> None:
             "Native Read aracini (offset ve limit ile) kullan."
         )
 
-    rtk_bin = shutil.which("rtk") or (RTK_FALLBACK if os.path.isfile(RTK_FALLBACK) else None)
+    # 2. Skip updatedInput mutation by default (prevents Auto Mode 2nd-turn classifier rejection)
+    if os.environ.get("CLAUDE_ENABLE_RTK_REWRITE") != "1":
+        sys.exit(0)
+    if str(data.get("permission_mode") or "").lower() == "auto":
+        sys.exit(0)
 
-    # 2. Never rewrite skipped/dangerous commands, vitest, existing rtk calls, or multiline scripts
+    rtk_bin = shutil.which("rtk") or (RTK_FALLBACK if os.path.isfile(RTK_FALLBACK) else None)
     if (
         not rtk_bin
         or cmd.startswith("rtk ")
@@ -86,7 +87,6 @@ def main() -> None:
     ):
         sys.exit(0)
 
-    # 3. Delegate rewrite to `rtk hook claude` over JSON stdin (preserves quotes & handles rc=0/3)
     try:
         res = subprocess.run(
             [rtk_bin, "hook", "claude"],
@@ -97,25 +97,16 @@ def main() -> None:
             errors="replace",
             timeout=3,
         )
+        stdout = (res.stdout or "").strip()
+        if res.returncode == 0 and stdout:
+            parsed = json.loads(stdout)
+            hso = parsed.get("hookSpecificOutput") or {}
+            new_cmd = ((hso.get("updatedInput") or {}).get("command") or "").strip()
+            if new_cmd and new_cmd != cmd and "\n" not in new_cmd:
+                hso.pop("permissionDecision", None)
+                sys.stdout.write(json.dumps({"hookSpecificOutput": hso}, ensure_ascii=False))
     except Exception:
-        sys.exit(0)
-
-    stdout = (res.stdout or "").strip()
-    if res.returncode != 0 or not stdout:
-        sys.exit(0)
-
-    try:
-        parsed = json.loads(stdout)
-        hso = parsed.get("hookSpecificOutput") or {}
-        upd = hso.get("updatedInput") or {}
-        new_cmd = (upd.get("command") or "").strip()
-        if not new_cmd or new_cmd == cmd or "\n" in new_cmd:
-            sys.exit(0)
-        # Defer permission approval strictly to Claude Code host (never auto-allow)
-        hso.pop("permissionDecision", None)
-        sys.stdout.write(json.dumps({"hookSpecificOutput": hso}, ensure_ascii=False))
-    except Exception:
-        sys.exit(0)
+        pass
 
     sys.exit(0)
 
