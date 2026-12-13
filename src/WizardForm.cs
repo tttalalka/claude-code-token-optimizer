@@ -213,7 +213,7 @@ namespace ClaudeCodeOptimizer
                     "• 120k Baglam Kalkani: 367k'ya sisen baglami ~120k tavanda otomatik sikistirir (~4-5x kota verimi)\n" +
                     "• PreToolUse Korumalari: >500 satir tam okuma engeli, 20 dk degismemis dosya dedup, Bash sed/cat engeli\n" +
                     "• RTK Cikti Sikistirmasi & Caveman Stili: git/gh/tsc ciktilarini ve sohbet dolgusunu %50-70 daraltir\n" +
-                    "• Temiz Git Kimligi: Commit ve PR'larda co-author / AI attribution imzasini kapatir"
+                    "• Graphify MCP Uyumu: Yapisal kod grafigi (safishamsi/graphify) araclari on-tanimli ve sifir bosta maliyetli"
             };
             archCard.Controls.Add(lblArch);
             p.Controls.Add(archCard);
@@ -559,7 +559,7 @@ namespace ClaudeCodeOptimizer
                     "  • CLAUDE.md + output-styles/caveman.md (yuksek yogunluklu teknik raporlama)\n" +
                     "  • agents/Explore.md (Haiku 5.5) & agents/coder.md (Sonnet 5.5 + ESCALATE_TO_OPUS)\n" +
                     "  • hooks/token-guard-read.py, token-guard-bash.py (RTK JSON stdin), token-guard-delegate.py\n\n" +
-                    "Sonraki Adim: VS Code veya terminalde yeni bir Claude Code oturumu acarak kullanmaya baslayabilirsiniz.";
+                    "Sonraki Adim: Yeni bir Claude Code oturumu acarak baslayabilirsiniz. Ek token tasarrufu icin Graphify (github.com/safishamsi/graphify) kurmaniz onerilir.";
             }
             else
             {

@@ -19,10 +19,11 @@
 3. [3 Katmanlı Fiziksel Kilit Mimarisi](#3-3-katmanlı-fiziksel-kilit-mimarisi)
 4. [Kurulum Sihirbazı (`ClaudeCodeOptimizerSetup.exe`) Kullanımı](#4-kurulum-sihirbazı-claudecodeoptimizersetupexe-kullanımı)
 5. [Komut Satırı (Headless CLI) ve Tek Tık Geri Yükleme (Rollback)](#5-komut-satırı-headless-cli-ve-tek-tık-geri-yükleme-rollback)
-6. [Bileşenlerin Teknik Detayları (`config/`)](#6-bileşenlerin-teknik-detayları-config)
-7. [Global vs. Proje-Özel Katman Ayrımı (`.claude/rules/`)](#7-global-vs-proje-özel-katman-ayrımı-clauderules)
-8. [Kaynaktan Derleme (`build.ps1`) ve Manuel Kurulum](#8-kaynaktan-derleme-buildps1-ve-manuel-kurulum)
-9. [Sık Karşılaşılan Tuzaklar ve Çözümleri](#9-sık-karşılaşılan-tuzaklar-ve-çözümleri)
+6. [Önerilen Güç Çarpanı: Graphify (Yapısal Kod Grafiği & MCP)](#6-önerilen-güç-çarpanı-graphify-yapısal-kod-grafiği--mcp)
+7. [Bileşenlerin Teknik Detayları (`config/`)](#7-bileşenlerin-teknik-detayları-config)
+8. [Global vs. Proje-Özel Katman Ayrımı (`.claude/rules/`)](#8-global-vs-proje-özel-katman-ayrımı-clauderules)
+9. [Kaynaktan Derleme (`build.ps1`) ve Manuel Kurulum](#9-kaynaktan-derleme-buildps1-ve-manuel-kurulum)
+10. [Sık Karşılaşılan Tuzaklar ve Çözümleri](#10-sık-karşılaşılan-tuzaklar-ve-çözümleri)
 
 ---
 
@@ -63,7 +64,9 @@ flowchart TD
     U["Kullanıcı İstemi / Otonom Görev"] --> ARM["token-guard-delegate.py (--arm)<br/>Tur Sayaçlarını Sıfırla"]
     ARM --> OPUS["Ana Beyin: Claude Opus 5.5 (effortLevel: medium)<br/>Mimari Tasarım • İş Kuralları • Son Denetim • Merge/Release"]
 
-    OPUS -->|"1..8 Dosya Okuma / Arama"| INLINE_R["Doğrudan Hızlı Okuma & PR İnceleme<br/>(token-guard-read.py: <=500 satır & 20dk Dedup)"]
+    OPUS -->|"Önce Yapısal Sorgu (Varsa)"| GRAPH["Graphify MCP (AST Çağrı & Bağımlılık Grafiği)<br/>graphify_find • callers • impact • tests_for"]
+    GRAPH -->|"Tam Hedef Dosya:Satır"| INLINE_R
+    OPUS -->|"1..8 Dosya Okuma / Arama"| INLINE_R["Doğrudan Hızlı Dilim Okuma & PR İnceleme<br/>(token-guard-read.py: <=500 satır & 20dk Dedup)"]
     OPUS -->|"9. Farklı Dosya / 9. Arama"| LOCK_H["Fiziksel Haiku Kilidi (DENY)"]
     LOCK_H --> HAIKU["Agent: Explore (Haiku 5.5)<br/>Salt-Okunur (Read, Grep, Glob) • ~40x Ucuz Tarama"]
     HAIKU -->|"Net Dosya:Satır Özeti (<200 kelime)"| OPUS
@@ -142,7 +145,27 @@ Sihirbaz hem arayüz (GUI) hem de sessiz terminal otomasyonu için kullanılabil
 
 ---
 
-## 6. Bileşenlerin Teknik Detayları (`config/`)
+## 6. Önerilen Güç Çarpanı: Graphify (Yapısal Kod Grafiği & MCP)
+
+Bu yapılandırma paketini aktif üretimde **[Graphify](https://github.com/safishamsi/graphify)** ile birlikte kullanıyoruz ve özellikle orta/büyük kod tabanlarında **kesinlikle kurulmasını öneriyoruz**.
+
+### Neden Graphify?
+Standart iş akışında Claude bir fonksiyonun kimler tarafından çağrıldığını (`callers`), bir değişikliğin hangi modülleri etkileyeceğini (`impact`) veya hangi testlerin o dosyayı koruduğunu bulmak için onlarca dosyada körlemesine `Grep` ve `Read` çalıştırır. **Graphify**, kod tabanınızı `tree-sitter` tabanlı yerel AST ayrıştırmasıyla (**kod için `0` LLM token harcayarak**) sorgulanabilir bir bilgi ve çağrı grafiğine dönüştürür:
+
+- **Nokta Atışı Keşif (`Graphify → Grep → Read`):** `CLAUDE.md` ve `token-guard-read.py` kancamız, büyük dosyalarda tam okuma yerine önce **Graphify** ile hedef fonksiyon/satırı bulup yalnızca o `<=250` satırlık dilimi okumayı emreder. Çoğu görevde 9+ dosyalık `Haiku` taramasına bile gerek kalmadan tek sorguda hedefe ulaşılır.
+- **Kutudan Çıktığı Gibi Hazır İzinler (`settings.json`):** Bu paketin `settings.json` şablonu gereksiz MCP sunucularını (`Google Drive`, `Gmail`, `Calendar`, `Claude Docs`) kapatırken **`Graphify` MCP araçlarını (`graphify_find`, `graphify_callers`, `graphify_node`, `graphify_impact`, `graphify_tests_for`, `graphify_file_neighbors`, `query_graph`) ön-onaylı (pre-allowed)** olarak bırakır.
+- **Sıfır Boşta Bağlam Maliyeti:** `ENABLE_TOOL_SEARCH=true` ayarı açık olduğu için Graphify araç şemaları ertelenmiş (deferred) yüklenir; kullanılmadığı turlarda bağlam penceresinde yer kaplamaz (Graphify kurulu değilse de hiçbir hata vermez).
+
+### Hızlı Graphify Kurulumu
+1. **Claude.ai / Claude Code Bağlayıcısı veya Yerel Paket:**
+   ```powershell
+   pip install -U graphifyy
+   ```
+2. Projenizin kök dizininde yapısal grafiği oluşturup MCP üzerinden veya `/graphify` komutuyla bağlayabilirsiniz (ayrıntılı kurulum ve otomatik `post-commit` güncelleme kancası için resmi depoya bakın: **[github.com/safishamsi/graphify](https://github.com/safishamsi/graphify)**).
+
+---
+
+## 7. Bileşenlerin Teknik Detayları (`config/`)
 
 Depodaki `config/` klasörü, `.exe` içine gömülen dosyaların birebir okunabilir kaynak hâlidir:
 
@@ -160,7 +183,7 @@ Depodaki `config/` klasörü, `.exe` içine gömülen dosyaların birebir okunab
 
 ---
 
-## 7. Global vs. Proje-Özel Katman Ayrımı (`.claude/rules/`)
+## 8. Global vs. Proje-Özel Katman Ayrımı (`.claude/rules/`)
 
 Global `~/.claude/CLAUDE.md` bilerek **%100 dil ve proje bağımsız** tutulmuştur (TypeScript, Python, Go, Rust, C#, Next.js vb. açtığınız her projede yan etkisiz çalışır).
 
@@ -179,7 +202,7 @@ Belirli bir projeye özgü kuralları (örneğin özel test kapısı betikleri, 
 
 ---
 
-## 8. Kaynaktan Derleme (`build.ps1`) ve Manuel Kurulum
+## 9. Kaynaktan Derleme (`build.ps1`) ve Manuel Kurulum
 
 ### `ClaudeCodeOptimizerSetup.exe` Dosyasını Kaynaktan Derleme
 Visual Studio veya harici SDK kurmanıza gerek yoktur; Windows ile gelen `csc.exe` kullanılarak 1 saniyede derlenir:
@@ -199,7 +222,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 ---
 
-## 9. Sık Karşılaşılan Tuzaklar ve Çözümleri
+## 10. Sık Karşılaşılan Tuzaklar ve Çözümleri
 
 | Belirti | Kök Neden | Bu Paketteki Çözüm |
 | :--- | :--- | :--- |
@@ -216,6 +239,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 - **İşletim Sistemi:** Windows 10 veya Windows 11 (Sihirbaz `.exe` için; `config/` dosyaları macOS/Linux ile de uyumludur)
 - **Python 3.8+:** `PATH` üzerinde `python` komutuyla erişilebilir olmalıdır (fiziksel `PreToolUse` kancaları için)
 - **Git for Windows:** `Git\bin\bash.exe` (Claude Code'un Windows kabuğu için)
+- **Graphify *(Önerilen)*:** [`safishamsi/graphify`](https://github.com/safishamsi/graphify) (`pip install graphifyy` veya Claude Graphify MCP bağlayıcısı — `settings.json` içinde hazır tanımlıdır)
 
 ## Lisans
 
