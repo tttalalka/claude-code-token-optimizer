@@ -1,0 +1,6 @@
+{
+  "claudeCode.hideOnboarding": true,
+  "claudeCode.promptSuggestions": false,
+  "claudeCode.attachOpenFile": false,
+  "claudeCode.contextUsageThreshold": 25
+}
