@@ -1,24 +1,27 @@
 #!/usr/bin/env python3
-"""Deterministic 3-Tier Physical Lock for Claude Code:
-Opus 5.5 (Architect & Final Reviewer) -> Sonnet 5.5 (`coder`) -> Haiku 5.5 (`Explore`).
+"""Deterministic 3-Tier Physical Lock for Claude Code (Opus 5.6 & Sonnet 5.6 Edition):
+Opus 5.6 (Architect, Visual/Spatial Inspector & Deep Synthesis) -> Sonnet 5.6 (`coder`) -> Haiku 5.5 (`Explore`).
 
-Guarantees:
+5.6 Capability Unlocks & Quota Guarantees:
 1. Pre-existing in-flight turns (`armed=False`) are 100% untouched.
-2. `UserPromptSubmit` arms fresh per-turn counters (`read_files`, `searches`, `edit_files`).
+2. `UserPromptSubmit` & `Stop` arm fresh per-turn counters (`read_files`, `searches`, `edit_files`).
 3. Inside ANY subagent (`agent_id` or `agent_type` present, or while `subagent_active > 0`),
    ALL tools run 100% unrestricted (zero deadlock risk for `coder` or `Explore`).
-4. Physical Haiku Exploration Lock (Main Opus thread, before `Explore` runs):
-   - Allows up to 4 quick targeted file reads and up to 4 quick Grep/Glob searches directly.
-   - Physically DENIES the 5th distinct file read or 5th Grep/Glob search (and repo-wide Bash grep/find)
-     until Opus dispatches `Agent(subagent_type='Explore')` (Haiku 5.5, 40x cheaper).
-   - Once `Explore` completes (`explore_done=True`), Opus may read pinpointed slices freely to design/review.
-5. Physical Sonnet Coding Lock (Main Opus thread, before `coder` runs):
-   - Blocks Bash inline source-file patching (`python - <<`, `sed -i`, `node -e` file writes) so Opus
-     cannot secretly edit files via Bash.
-   - Allows direct `Edit`/`Write` on at most 1 single project file (for trivial 1-file tweaks).
-   - Physically DENIES touching a 2nd project file (or >3 edits on 1 file) and forces Opus to delegate
-     all multi-file coding & test iteration to `Agent(subagent_type='coder')` (Sonnet 5.5, 2x cheaper).
-   - Once `coder` returns (`coder_done=True`), Opus regains a 2-file polish allowance for final review.
+4. Opus 5.6 Visual & Spatial Intelligence Unlocked:
+   Images, UI screenshots, scanned document pages, SVGs, and PDFs (`.png`, `.jpg`, `.webp`, `.svg`, `.pdf`, etc.)
+   NEVER count toward the Haiku text-search lock so Opus 5.6 inspects visual/spatial assets directly.
+5. Opus 5.6 Deep Knowledge & Spec Synthesis Unlocked:
+   Markdown/text documents (`.md`, `.txt` — specs, plans, ADRs, legal/research dossiers, PR notes) and
+   ephemeral scratch/probe files (`zz_*`, `_probe_*`, `/tmp/`, `/scratchpad/`) are exempt from the 2nd-file
+   Sonnet code lock so Opus 5.6 synthesizes deep documents directly.
+6. Physical Haiku Exploration Lock (Codebase text discovery):
+   Allows up to 10 distinct code-file reads and 10 Grep/Glob searches directly on Opus 5.6;
+   physically denies the 11th distinct code read/search until `Agent(subagent_type='Explore')` (Haiku 5.5) runs.
+7. Physical Sonnet 5.6 Coding Lock (Source-code edits):
+   Blocks Bash inline file-patching (`python - <<`, `sed -i`, `node -e` writes); allows direct `Edit`/`Write`
+   on 1 single code file (up to 5 surgical edits); physically denies touching a 2nd code file and routes
+   multi-file implementation & test loops to `Agent(subagent_type='coder')` (Sonnet 5.6).
+   Grants Opus 5.6 a 2-file post-review polish allowance after `coder` returns.
 """
 import hashlib
 import json
@@ -29,11 +32,18 @@ import tempfile
 import time
 
 MAX_DIRECT_OPUS_EDIT_FILES = 1
-MAX_DIRECT_OPUS_SINGLE_FILE_EDITS = 3
-MAX_DIRECT_OPUS_READ_FILES = 8
-MAX_DIRECT_OPUS_SEARCH_CALLS = 8
+MAX_DIRECT_OPUS_SINGLE_FILE_EDITS = 5
+MAX_DIRECT_OPUS_READ_FILES = 10
+MAX_DIRECT_OPUS_SEARCH_CALLS = 10
 MAX_POST_REVIEW_POLISH_FILES = 2
 STATE_TTL_SEC = 7200
+
+VISUAL_AND_MEDIA_EXTS = {
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".svg",
+    ".pdf", ".output",
+}
+
+PROSE_DOC_EXTS = {".md", ".txt"}
 
 BASH_FILE_PATCH_RE = re.compile(
     r"(?:"
@@ -105,12 +115,42 @@ def deny(reason: str) -> None:
     sys.exit(0)
 
 
-def is_exempt_path(file_path: str) -> bool:
-    norm = os.path.normcase(os.path.abspath(file_path)).replace("\\", "/")
-    if "/.claude/" in norm or "/memory/" in norm or "/scratchpad/" in norm:
+def is_common_exempt(norm_posix: str, base: str) -> bool:
+    if (
+        "/.claude/" in norm_posix
+        or "/memory/" in norm_posix
+        or "/scratchpad/" in norm_posix
+        or "/tasks/" in norm_posix
+        or "/temp/" in norm_posix
+        or "/tmp/" in norm_posix
+        or "/tool-results/" in norm_posix
+    ):
         return True
+    if base.startswith("zz_") or base.startswith("_probe_"):
+        return True
+    return False
+
+
+def is_exempt_read_path(file_path: str) -> bool:
+    norm = os.path.normcase(os.path.abspath(file_path)).replace("\\", "/")
     base = os.path.basename(norm)
-    if base.startswith("zz_audit_tmp") or base in ("agents.md", "readme.md", "changelog.md"):
+    ext = os.path.splitext(base)[1].lower()
+    if ext in VISUAL_AND_MEDIA_EXTS:
+        return True
+    if is_common_exempt(norm, base):
+        return True
+    if base in ("agents.md", "claude.md", "readme.md", "changelog.md"):
+        return True
+    return False
+
+
+def is_exempt_write_path(file_path: str) -> bool:
+    norm = os.path.normcase(os.path.abspath(file_path)).replace("\\", "/")
+    base = os.path.basename(norm)
+    ext = os.path.splitext(base)[1].lower()
+    if ext in PROSE_DOC_EXTS or ext in VISUAL_AND_MEDIA_EXTS:
+        return True
+    if is_common_exempt(norm, base):
         return True
     return False
 
@@ -126,15 +166,14 @@ def main() -> None:
     spath = state_path(session_id)
     event = data.get("hook_event_name") or ""
 
-    # 1. Arm fresh state on UserPromptSubmit OR on Stop (so autonomous GitHub watcher/cron wakeups also start each task fresh!)
+    # 1. Arm fresh state on UserPromptSubmit OR on Stop
     if "--arm" in sys.argv or event in ("UserPromptSubmit", "Stop"):
-        # On Stop, only re-arm if this session was already armed (preserves pre-existing unarmed safety)
         if event == "Stop" and not load_state(spath).get("armed"):
             sys.exit(0)
         save_state(spath, default_state(armed=True))
         sys.exit(0)
 
-    # 2. Subagent calls (`coder` on Sonnet or `Explore` on Haiku) ALWAYS run 100% unrestricted
+    # 2. Subagent calls (`coder` on Sonnet 5.6 or `Explore` on Haiku 5.5) ALWAYS run 100% unrestricted
     if data.get("agent_id") or data.get("agent_type"):
         sys.exit(0)
 
@@ -149,8 +188,8 @@ def main() -> None:
     if tool_name in ("Agent", "Task"):
         sub_type = str(tool_input.get("subagent_type") or "").lower()
         sub_model = str(tool_input.get("model") or "").lower()
-        is_coder = sub_type == "coder" or sub_model == "sonnet"
-        is_explore = sub_type == "explore" or sub_model == "haiku" or not is_coder
+        is_coder = sub_type == "coder" or "sonnet" in sub_model
+        is_explore = sub_type == "explore" or "haiku" in sub_model or not is_coder
 
         if event == "PreToolUse":
             st["subagent_active"] = int(st.get("subagent_active", 0)) + 1
@@ -171,21 +210,22 @@ def main() -> None:
     if int(st.get("subagent_active", 0)) > 0:
         sys.exit(0)
 
-    # 4. Physical Haiku Exploration Lock (Read / Grep / Glob / broad Bash grep)
+    # 4. Physical Haiku Exploration Lock (Codebase text reads & Grep/Glob; images/PDFs exempt for Opus 5.6 vision)
     if not st.get("explore_done") and not st.get("coder_done"):
         if tool_name == "Read":
             fp = tool_input.get("file_path")
-            if fp and isinstance(fp, str) and not is_exempt_path(fp):
+            if fp and isinstance(fp, str) and not is_exempt_read_path(fp):
                 norm = os.path.normcase(os.path.abspath(fp))
                 rfiles = list(st.get("read_files") or [])
                 if norm not in rfiles:
                     if len(rfiles) >= MAX_DIRECT_OPUS_READ_FILES:
                         deny(
-                            f"Fiziksel Haiku kesif kilidi: Ana Opus oturumunda simdiden "
-                            f"{MAX_DIRECT_OPUS_READ_FILES} farkli proje dosyasi okudun. "
-                            f"{MAX_DIRECT_OPUS_READ_FILES + 1}. dosya ('{os.path.basename(fp)}') ve kalan tum kod tabani kesfi/aramasini "
+                            f"Fiziksel Haiku kesif kilidi: Ana Opus 5.6 oturumunda simdiden "
+                            f"{MAX_DIRECT_OPUS_READ_FILES} farkli kod dosyasi okudun. "
+                            f"{MAX_DIRECT_OPUS_READ_FILES + 1}. dosya ('{os.path.basename(fp)}') ve kalan genis kod tabani taramasini "
                             f"ana baglami sisirmemek icin tek bir net soru listesiyle "
-                            f"Agent(subagent_type='Explore') (Haiku 5.5, 40x ucuz) alt ajanina devret."
+                            f"Agent(subagent_type='Explore') (Haiku 5.5) alt ajanina devret. "
+                            f"(Not: gorsel/PDF incelemeleri bu sayactan muaftir.)"
                         )
                     rfiles.append(norm)
                     st["read_files"] = rfiles
@@ -196,9 +236,9 @@ def main() -> None:
             sc = int(st.get("search_calls", 0))
             if sc >= MAX_DIRECT_OPUS_SEARCH_CALLS:
                 deny(
-                    f"Fiziksel Haiku arama kilidi: Ana Opus oturumunda {MAX_DIRECT_OPUS_SEARCH_CALLS} "
+                    f"Fiziksel Haiku arama kilidi: Ana Opus 5.6 oturumunda {MAX_DIRECT_OPUS_SEARCH_CALLS} "
                     f"arama yaptin. Daha genis dosya/sembol aramalarini tek seferde "
-                    f"Agent(subagent_type='Explore') (Haiku 5.5, 40x ucuz) alt ajanina devret."
+                    f"Agent(subagent_type='Explore') (Haiku 5.5) alt ajanina devret."
                 )
             st["search_calls"] = sc + 1
             save_state(spath, st)
@@ -209,9 +249,9 @@ def main() -> None:
         cmd = str(tool_input.get("command") or "")
         if BASH_FILE_PATCH_RE.search(cmd):
             deny(
-                "Fiziksel Sonnet kilidi: Bash uzerinden python/node/sed ile kaynak dosya yamama yasak. "
-                "Tek dosyalik ufak duzeltmede native Edit kullan; 2+ dosyalik veya kapsamli kodlama + test "
-                "islerini ise Agent(subagent_type='coder') (Sonnet 5.5) alt ajanina devret."
+                "Fiziksel Sonnet 5.6 kilidi: Bash uzerinden python/node/sed ile kaynak dosya yamama yasak. "
+                "Tek dosyalik duzeltmede native Edit kullan; 2+ kod dosyalik veya kapsamli kodlama + test "
+                "islerini ise Agent(subagent_type='coder') (Sonnet 5.6) alt ajanina devret."
             )
         if not st.get("explore_done") and not st.get("coder_done") and BASH_BROAD_SEARCH_RE.match(cmd):
             sc = int(st.get("search_calls", 0))
@@ -224,10 +264,10 @@ def main() -> None:
             save_state(spath, st)
         sys.exit(0)
 
-    # 6. Physical Sonnet Coding Lock (`Edit` / `Write`)
+    # 6. Physical Sonnet 5.6 Coding Lock (`Edit` / `Write` on code files; .md/.txt docs exempt for Opus 5.6 synthesis)
     if tool_name in ("Edit", "Write"):
         fp = tool_input.get("file_path")
-        if not fp or not isinstance(fp, str) or is_exempt_path(fp):
+        if not fp or not isinstance(fp, str) or is_exempt_write_path(fp):
             sys.exit(0)
 
         norm = os.path.normcase(os.path.abspath(fp))
@@ -237,9 +277,9 @@ def main() -> None:
             if norm not in post_files:
                 if len(post_files) >= MAX_POST_REVIEW_POLISH_FILES:
                     deny(
-                        f"Fiziksel Sonnet devir kilidi: Sonnet denetimi sonrasi 2 dosyadan fazla ek kodlama "
-                        f"('{os.path.basename(fp)}') gerekiyorsa kalan isi tekrar "
-                        f"Agent(subagent_type='coder') (Sonnet 5.5) alt ajanina devret."
+                        f"Fiziksel Sonnet 5.6 devir kilidi: Denetim sonrasi {MAX_POST_REVIEW_POLISH_FILES} kod dosyasindan "
+                        f"fazla ek kodlama ('{os.path.basename(fp)}') gerekiyorsa yeni faz olarak taze bir "
+                        f"Agent(subagent_type='coder') (Sonnet 5.6) alt ajanina devret."
                     )
                 post_files.append(norm)
                 st["post_review_files"] = post_files
@@ -251,18 +291,18 @@ def main() -> None:
 
         if norm not in efiles and len(efiles) >= MAX_DIRECT_OPUS_EDIT_FILES:
             deny(
-                f"Fiziksel Sonnet devir kilidi: Opus dogrudan en fazla {MAX_DIRECT_OPUS_EDIT_FILES} tekil "
-                f"dosyada ufak duzeltme yapabilir. 2. dosyayi ('{os.path.basename(fp)}') ve kalan tum kodlama "
-                f"+ test adimlarini dogrudan Opus ile yazamazsin. Simdi mimari plani ve dosya/degisiklik "
-                f"spesifikasyonunu vererek Agent(subagent_type='coder') (Sonnet 5.5) alt ajanini cagir; "
-                f"Sonnet bitirip dondugunde git diff ve test sonuclarini sen denetle."
+                f"Fiziksel Sonnet 5.6 devir kilidi: Opus 5.6 dogrudan en fazla {MAX_DIRECT_OPUS_EDIT_FILES} tekil "
+                f"kod dosyasinda hizli duzeltme yapabilir (.md/.txt dokumanlar muaftir). 2. kod dosyasini "
+                f"('{os.path.basename(fp)}') ve kalan kodlama + test adimlarini mimari spesifikasyonla "
+                f"Agent(subagent_type='coder') (Sonnet 5.6) alt ajanina devret; Sonnet bitirip dondugunde "
+                f"git diff ve son testleri sen denetle."
             )
 
         if ecalls >= MAX_DIRECT_OPUS_SINGLE_FILE_EDITS:
             deny(
-                f"Fiziksel Sonnet devir kilidi: Tek dosyada {MAX_DIRECT_OPUS_SINGLE_FILE_EDITS}'ten fazla "
+                f"Fiziksel Sonnet 5.6 devir kilidi: Tek kod dosyasinda {MAX_DIRECT_OPUS_SINGLE_FILE_EDITS}'ten fazla "
                 f"ardisik Edit adimi tespit edildi. Kapsamli kodlama ve test dongusunu "
-                f"Agent(subagent_type='coder') (Sonnet 5.5) alt ajanina devret."
+                f"Agent(subagent_type='coder') (Sonnet 5.6) alt ajanina devret."
             )
 
         if norm not in efiles:

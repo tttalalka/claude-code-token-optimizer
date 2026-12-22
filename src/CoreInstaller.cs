@@ -23,6 +23,7 @@ namespace ClaudeCodeOptimizer
         public string RtkPath;
         public string RtkVersion;
         public string ClaudeExtensionVersion;
+        public bool Is56ReadyVersion;
         public bool ExistingSettingsFound;
         public int LooseSkillsCount;
         public List<string> ExistingBackups = new List<string>();
@@ -152,7 +153,7 @@ namespace ClaudeCodeOptimizer
                 }
             }
 
-            // Detect Claude Code VS Code extension
+            // Detect Claude Code VS Code extension (and Claude Desktop bundle) & check >= 2.1.354 for Opus/Sonnet 5.6
             string extRoot = Path.Combine(defaultHome, ".vscode", "extensions");
             if (Directory.Exists(extRoot))
             {
@@ -161,10 +162,25 @@ namespace ClaudeCodeOptimizer
                 {
                     Array.Sort(claudeExts);
                     rep.ClaudeExtensionVersion = Path.GetFileName(claudeExts[claudeExts.Length - 1]);
+                    rep.Is56ReadyVersion = IsVersionAtLeast21354(rep.ClaudeExtensionVersion);
                 }
             }
 
             return rep;
+        }
+
+        private static bool IsVersionAtLeast21354(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            Match m = Regex.Match(text, @"(\d+)\.(\d+)\.(\d+)");
+            if (!m.Success) return false;
+            int major, minor, patch;
+            if (!int.TryParse(m.Groups[1].Value, out major)) return false;
+            if (!int.TryParse(m.Groups[2].Value, out minor)) return false;
+            if (!int.TryParse(m.Groups[3].Value, out patch)) return false;
+            if (major != 2) return major > 2;
+            if (minor != 1) return minor > 1;
+            return patch >= 354;
         }
 
         public static string DetectGitBashPath()
@@ -388,7 +404,7 @@ namespace ClaudeCodeOptimizer
 
                 WriteEmbeddedResource("Explore.md", Path.Combine(env.ClaudeDir, "agents", "Explore.md"));
                 WriteEmbeddedResource("coder.md", Path.Combine(env.ClaudeDir, "agents", "coder.md"));
-                log("  + Alt ajanlar kuruldu: Explore.md (Haiku 5.5) ve coder.md (Sonnet 5.5)");
+                log("  + Alt ajanlar kuruldu: Explore.md (Haiku 5.5) ve coder.md (Sonnet 5.6)");
 
                 WriteEmbeddedResource("caveman.md", Path.Combine(env.ClaudeDir, "output-styles", "caveman.md"));
                 log("  + Cikti stili kuruldu: output-styles/caveman.md");
@@ -672,13 +688,29 @@ namespace ClaudeCodeOptimizer
                     { "tool_name", "Edit" },
                     { "tool_input", new Dictionary<string, object> { { "file_path", @"C:\proj\src\fileB.ts" } } }
                 });
-                string o1, o2;
+                string pngRead = serializer.Serialize(new Dictionary<string, object>
+                {
+                    { "session_id", sid },
+                    { "hook_event_name", "PreToolUse" },
+                    { "tool_name", "Read" },
+                    { "tool_input", new Dictionary<string, object> { { "file_path", @"C:\proj\shots\ui_check.png" } } }
+                });
+                string mdWrite = serializer.Serialize(new Dictionary<string, object>
+                {
+                    { "session_id", sid },
+                    { "hook_event_name", "PreToolUse" },
+                    { "tool_name", "Write" },
+                    { "tool_input", new Dictionary<string, object> { { "file_path", @"C:\proj\docs\SPEC.md" } } }
+                });
+                string o1, o2, oPng, oMd;
                 bool ok1 = TryRunProcess("python", "\"" + delHook + "\"", e1, 4000, out o1) && string.IsNullOrWhiteSpace(o1);
+                bool okPng = TryRunProcess("python", "\"" + delHook + "\"", pngRead, 4000, out oPng) && string.IsNullOrWhiteSpace(oPng);
+                bool okMd = TryRunProcess("python", "\"" + delHook + "\"", mdWrite, 4000, out oMd) && string.IsNullOrWhiteSpace(oMd);
                 bool ok2 = TryRunProcess("python", "\"" + delHook + "\"", e2, 4000, out o2) && o2.Contains("\"deny\"");
-                if (ok1 && ok2)
+                if (ok1 && okPng && okMd && ok2)
                 {
                     passed++;
-                    log("  [PASS 4/5] token-guard-delegate.py 3-katmanli Sonnet/Haiku fiziksel devir kilidini dogruladi.");
+                    log("  [PASS 4/5] token-guard-delegate.py 5.6 gorsel/.md muafiyetini ve Sonnet 5.6 kod devir kilidini dogruladi.");
                 }
                 else
                 {
