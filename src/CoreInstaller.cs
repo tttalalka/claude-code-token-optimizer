@@ -409,6 +409,16 @@ namespace ClaudeCodeOptimizer
                 WriteEmbeddedResource("caveman.md", Path.Combine(env.ClaudeDir, "output-styles", "caveman.md"));
                 log("  + Cikti stili kuruldu: output-styles/caveman.md");
 
+                string skill3dDir = Path.Combine(env.ClaudeDir, "skills", "3d-spatial-assets");
+                string skill3dRefs = Path.Combine(skill3dDir, "references");
+                Directory.CreateDirectory(skill3dRefs);
+                WriteEmbeddedResource("3d-SKILL.md", Path.Combine(skill3dDir, "SKILL.md"));
+                WriteEmbeddedResource("3d-threejs-scene-setup.md", Path.Combine(skill3dRefs, "threejs-scene-setup.md"));
+                WriteEmbeddedResource("3d-threejs-materials-lighting.md", Path.Combine(skill3dRefs, "threejs-materials-lighting.md"));
+                WriteEmbeddedResource("3d-threejs-gltf-loading.md", Path.Combine(skill3dRefs, "threejs-gltf-loading.md"));
+                WriteEmbeddedResource("3d-shader-programming.md", Path.Combine(skill3dRefs, "shader-programming.md"));
+                log("  + Otomatik 3D/Shader/CAD skill paketi kuruldu: skills/3d-spatial-assets/ (~32 token bosta yuk)");
+
                 string claudeMdRes = string.Equals(opts.Language, "English", StringComparison.OrdinalIgnoreCase)
                     ? "CLAUDE.en.md"
                     : "CLAUDE.md";
@@ -476,7 +486,8 @@ namespace ClaudeCodeOptimizer
                 // ---------------------------------------------------------
                 progress(90);
                 log("=== [5/5] 5 Asamali Canli Dogrulama kosturuluyor ===");
-                int passed = RunSelfVerification(env.ClaudeDir, log);
+                string pyBin = string.IsNullOrEmpty(env.PythonPath) ? "python" : env.PythonPath;
+                int passed = RunSelfVerification(env.ClaudeDir, pyBin, log);
                 result.ChecksTotal = 5;
                 result.ChecksPassed = passed;
 
@@ -574,7 +585,7 @@ namespace ClaudeCodeOptimizer
             return true;
         }
 
-        private static int RunSelfVerification(string claudeDir, Action<string> log)
+        private static int RunSelfVerification(string claudeDir, string pyBin, Action<string> log)
         {
             int passed = 0;
             var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -605,7 +616,8 @@ namespace ClaudeCodeOptimizer
                 Path.Combine(claudeDir, "CLAUDE.md"),
                 Path.Combine(claudeDir, "agents", "Explore.md"),
                 Path.Combine(claudeDir, "agents", "coder.md"),
-                Path.Combine(claudeDir, "output-styles", "caveman.md")
+                Path.Combine(claudeDir, "output-styles", "caveman.md"),
+                Path.Combine(claudeDir, "skills", "3d-spatial-assets", "SKILL.md")
             };
             bool allExist = true;
             foreach (string rf in reqFiles)
@@ -639,7 +651,7 @@ namespace ClaudeCodeOptimizer
                     { "tool_input", new Dictionary<string, object> { { "file_path", bigTmp } } }
                 });
                 string hookOut;
-                if (TryRunProcess("python", "\"" + readHook + "\"", payload, 5000, out hookOut)
+                if (TryRunProcess(pyBin, "\"" + readHook + "\"", payload, 10000, out hookOut)
                     && hookOut.Contains("\"deny\""))
                 {
                     passed++;
@@ -650,7 +662,7 @@ namespace ClaudeCodeOptimizer
                     log("  [FAIL 3/5] token-guard-read.py beklenen deny kararini dondurmedi: " + hookOut);
                 }
                 string resetOut;
-                TryRunProcess("python", "\"" + readHook + "\" --reset", payload, 3000, out resetOut);
+                TryRunProcess(pyBin, "\"" + readHook + "\" --reset", payload, 5000, out resetOut);
             }
             catch (Exception ex)
             {
@@ -672,7 +684,7 @@ namespace ClaudeCodeOptimizer
                     { "hook_event_name", "UserPromptSubmit" }
                 });
                 string armOut;
-                TryRunProcess("python", "\"" + delHook + "\" --arm", armPayload, 4000, out armOut);
+                TryRunProcess(pyBin, "\"" + delHook + "\" --arm", armPayload, 8000, out armOut);
 
                 string e1 = serializer.Serialize(new Dictionary<string, object>
                 {
@@ -703,10 +715,10 @@ namespace ClaudeCodeOptimizer
                     { "tool_input", new Dictionary<string, object> { { "file_path", @"C:\proj\docs\SPEC.md" } } }
                 });
                 string o1, o2, oPng, oMd;
-                bool ok1 = TryRunProcess("python", "\"" + delHook + "\"", e1, 4000, out o1) && string.IsNullOrWhiteSpace(o1);
-                bool okPng = TryRunProcess("python", "\"" + delHook + "\"", pngRead, 4000, out oPng) && string.IsNullOrWhiteSpace(oPng);
-                bool okMd = TryRunProcess("python", "\"" + delHook + "\"", mdWrite, 4000, out oMd) && string.IsNullOrWhiteSpace(oMd);
-                bool ok2 = TryRunProcess("python", "\"" + delHook + "\"", e2, 4000, out o2) && o2.Contains("\"deny\"");
+                bool ok1 = TryRunProcess(pyBin, "\"" + delHook + "\"", e1, 8000, out o1) && string.IsNullOrWhiteSpace(o1);
+                bool okPng = TryRunProcess(pyBin, "\"" + delHook + "\"", pngRead, 8000, out oPng) && string.IsNullOrWhiteSpace(oPng);
+                bool okMd = TryRunProcess(pyBin, "\"" + delHook + "\"", mdWrite, 8000, out oMd) && string.IsNullOrWhiteSpace(oMd);
+                bool ok2 = TryRunProcess(pyBin, "\"" + delHook + "\"", e2, 8000, out o2) && o2.Contains("\"deny\"");
                 if (ok1 && okPng && okMd && ok2)
                 {
                     passed++;
@@ -734,7 +746,7 @@ namespace ClaudeCodeOptimizer
                     { "tool_input", new Dictionary<string, object> { { "command", "sed -n 1,80p src/index.ts" } } }
                 });
                 string sedOut;
-                if (TryRunProcess("python", "\"" + bashHook + "\"", sedPayload, 4000, out sedOut)
+                if (TryRunProcess(pyBin, "\"" + bashHook + "\"", sedPayload, 8000, out sedOut)
                     && sedOut.Contains("\"deny\""))
                 {
                     passed++;
@@ -1006,19 +1018,24 @@ namespace ClaudeCodeOptimizer
                         p.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
                         p.StandardInput.Close();
                     }
-                    string stdout = p.StandardOutput.ReadToEnd();
-                    string stderr = p.StandardError.ReadToEnd();
+                    var outTask = p.StandardOutput.ReadToEndAsync();
+                    var errTask = p.StandardError.ReadToEndAsync();
                     if (!p.WaitForExit(timeoutMs))
                     {
                         try { p.Kill(); } catch { }
+                        combinedOutput = "[TIMEOUT after " + timeoutMs + "ms]";
                         return false;
                     }
+                    p.WaitForExit();
+                    string stdout = outTask.Result;
+                    string stderr = errTask.Result;
                     combinedOutput = string.IsNullOrEmpty(stdout) ? stderr : stdout;
                     return p.ExitCode == 0;
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                combinedOutput = "[EXC] " + ex.GetType().Name + ": " + ex.Message;
                 return false;
             }
         }

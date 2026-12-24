@@ -1,5 +1,7 @@
 # Temporary build / OS artifacts (ClaudeCodeOptimizerSetup.exe is intentionally tracked for 1-click download)
 *.pdb
 *.tmp
+*.pyc
+__pycache__/
 .DS_Store
 Thumbs.db

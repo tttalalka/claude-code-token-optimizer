@@ -41,9 +41,22 @@ STATE_TTL_SEC = 7200
 VISUAL_AND_MEDIA_EXTS = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".svg",
     ".pdf", ".output",
+    ".glb", ".fbx", ".blend", ".3mf", ".usdc", ".usdz",
 }
 
 PROSE_DOC_EXTS = {".md", ".txt"}
+
+SPATIAL_3D_EXTS = {
+    ".glsl", ".wgsl", ".hlsl", ".vert", ".frag", ".comp", ".geom", ".tesc", ".tese", ".shader",
+    ".scad", ".gltf", ".obj", ".mtl", ".stl", ".step", ".stp", ".dae", ".ply", ".usd", ".usda",
+}
+
+SPATIAL_3D_PATH_RE = re.compile(
+    r"(?:/(?:3d|shaders?|meshes|models|cad|blender)/|"
+    r"(?:^|[_\-.])(?:3d|mesh|shader|gltf|glb|cad|scad|bpy)(?:[_\-.]|\.)|"
+    r"(?:Mesh|Shader|Scene3D|Model3D)\.[a-zA-Z0-9]+$)",
+    re.IGNORECASE,
+)
 
 BASH_FILE_PATCH_RE = re.compile(
     r"(?:"
@@ -145,10 +158,13 @@ def is_exempt_read_path(file_path: str) -> bool:
 
 
 def is_exempt_write_path(file_path: str) -> bool:
+    raw_posix = file_path.replace("\\", "/")
     norm = os.path.normcase(os.path.abspath(file_path)).replace("\\", "/")
     base = os.path.basename(norm)
     ext = os.path.splitext(base)[1].lower()
-    if ext in PROSE_DOC_EXTS or ext in VISUAL_AND_MEDIA_EXTS:
+    if ext in PROSE_DOC_EXTS or ext in VISUAL_AND_MEDIA_EXTS or ext in SPATIAL_3D_EXTS:
+        return True
+    if SPATIAL_3D_PATH_RE.search(raw_posix):
         return True
     if is_common_exempt(norm, base):
         return True

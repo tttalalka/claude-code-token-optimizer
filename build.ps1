@@ -18,7 +18,12 @@ $resources = @(
     "/resource:`"$root\config\output-styles\caveman.md`",caveman.md",
     "/resource:`"$root\config\hooks\token-guard-read.py`",token-guard-read.py",
     "/resource:`"$root\config\hooks\token-guard-bash.py`",token-guard-bash.py",
-    "/resource:`"$root\config\hooks\token-guard-delegate.py`",token-guard-delegate.py"
+    "/resource:`"$root\config\hooks\token-guard-delegate.py`",token-guard-delegate.py",
+    "/resource:`"$root\config\skills\3d-spatial-assets\SKILL.md`",3d-SKILL.md",
+    "/resource:`"$root\config\skills\3d-spatial-assets\references\threejs-scene-setup.md`",3d-threejs-scene-setup.md",
+    "/resource:`"$root\config\skills\3d-spatial-assets\references\threejs-materials-lighting.md`",3d-threejs-materials-lighting.md",
+    "/resource:`"$root\config\skills\3d-spatial-assets\references\threejs-gltf-loading.md`",3d-threejs-gltf-loading.md",
+    "/resource:`"$root\config\skills\3d-spatial-assets\references\shader-programming.md`",3d-shader-programming.md"
 )
 
 $sources = @(

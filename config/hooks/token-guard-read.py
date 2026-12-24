@@ -30,6 +30,7 @@ MAX_FULL_BYTES = 30_000
 EXEMPT_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".svg",
     ".pdf", ".zip", ".exe", ".wasm", ".output",
+    ".glb", ".fbx", ".blend", ".3mf", ".usdc", ".usdz",
 }
 
 
@@ -108,7 +109,9 @@ def main() -> None:
     offset = tool_input.get("offset")
     limit = tool_input.get("limit")
 
-    # 1. Block full-file reads on large text files
+    ASCII_3D_EXTS = {".obj", ".gltf", ".stl", ".step", ".stp", ".dae", ".ply"}
+
+    # 1. Block full-file reads on large text files (with 3D mesh-aware guidance)
     if offset is None and limit is None:
         line_count = 0
         if st.st_size > MAX_FULL_BYTES:
@@ -120,7 +123,7 @@ def main() -> None:
             deny(
                 f"Token korumasi: '{os.path.basename(file_path)}' cok buyuk "
                 f"({line_count if line_count > 0 else '?'} satir, {st.st_size // 1024} KB). "
-                f"Tam okuma engellendi. Once Graphify veya Grep ile hedef satiri bul, "
+                f"Tam okuma engellendi. 3D mesh ise gltf-transform/trimesh/bpy ile ozet cikar, kod ise Graphify/Grep ile hedef satiri bul, "
                 f"ardindan Read aracini offset ve limit (<=250) ile cagir."
             )
         else:
@@ -132,7 +135,7 @@ def main() -> None:
             if line_count > MAX_FULL_LINES:
                 deny(
                     f"Token korumasi: '{os.path.basename(file_path)}' {line_count} satir (> {MAX_FULL_LINES}). "
-                    f"Tam okuma engellendi. Once Graphify veya Grep ile hedef satiri bul, "
+                    f"Tam okuma engellendi. 3D mesh ise gltf-transform/trimesh/bpy ile ozet cikar, kod ise Graphify/Grep ile hedef satiri bul, "
                     f"ardindan Read aracini offset ve limit (<=250) ile cagir."
                 )
 

@@ -59,7 +59,7 @@ namespace ClaudeCodeOptimizer
             _vsCodeOverride = vsCodeOverride;
             _smokeTestMode = smokeTestMode;
 
-            Text = "Claude Code Token & Speed Optimizer — Setup Wizard v1.1.0 (Opus & Sonnet 5.6)";
+            Text = "Claude Code Token & Speed Optimizer — Setup Wizard v1.1.1 (Opus & Sonnet 5.6 + 3D Ready)";
             ClientSize = new Size(880, 560);
             MinimumSize = new Size(860, 540);
             StartPosition = FormStartPosition.CenterScreen;
@@ -210,7 +210,7 @@ namespace ClaudeCodeOptimizer
                 Font = new Font("Segoe UI", 9.25f),
                 Text =
                     "• 3-Katmanli 5.6 Mimari: Opus 5.6 (Mimari, Gorsel Zeka & Derin Sentez) -> Sonnet 5.6 (coder) -> Haiku 5.5 (Explore)\n" +
-                    "• 5.6 Tam Yetenek Kilidi Acik: .png/.pdf/.svg gorsel incelemeleri ve .md analiz/dokumanlari Opus 5.6'da serbesttir\n" +
+                    "• 5.6 Tam Yetenek & 3D Kilidi Acik: .png/.pdf gorseller, 3D/Shader/CAD dosyalari ve .md analizler Opus 5.6'da serbesttir\n" +
                     "• 120k Baglam Kalkani: 1M pencerede 750k'ya sisme riskini ~120k tavanda keser (~4-5x kota verimi, 12k dilim tavan)\n" +
                     "• Izole Ajan Okuma Onbellegi: Ana oturum okumalari alt ajanlari (Sonnet 5.6) asla yanlis bloklamaz\n" +
                     "• Graphify MCP & Auto-Mode Uyumu: Yapisal kod grafigi hazir; Auto Mode cift-tur hatasi (%100 sifir surtunme)"
@@ -566,11 +566,11 @@ namespace ClaudeCodeOptimizer
                     "Durum          : BASARILI (" + res.ChecksPassed + "/" + res.ChecksTotal + " canli kanca testi gecti)\n\n" +
                     "Kurulum Dizini : " + res.ClaudeDir + "\n" +
                     "Tam Yedek      : " + res.BackupDir + "\n\n" +
-                    "Kurulan Bilesenler (v1.1.0 — Opus 5.6 & Sonnet 5.6 Edition):\n" +
-                    "  • settings.json (Opus & Sonnet 5.6 medium effort + 120k auto-compact + 12k okuma tavani)\n" +
-                    "  • CLAUDE.md + output-styles/caveman.md (gorsel/mekansal zeka ve derin .md sentezi acik)\n" +
+                    "Kurulan Bilesenler (v1.1.1 — Opus 5.6 & Sonnet 5.6 + 3D Spatial Edition):\n" +
+                    "  • settings.json (Opus & Sonnet 5.6 medium effort + 120k auto-compact + 3D Builds Artifact acik)\n" +
+                    "  • skills/3d-spatial-assets/ (3D/Three.js/Blender/CAD/Shader islerinde otomatik devreye girer)\n" +
                     "  • agents/Explore.md (Haiku 5.5) & agents/coder.md (Sonnet 5.6 paralel arac + ESCALATE_TO_OPUS)\n" +
-                    "  • hooks/token-guard-read.py (ajan bazli izole onbellek), token-guard-bash.py, token-guard-delegate.py\n\n" +
+                    "  • hooks/token-guard-read.py (izole onbellek + 3D binary), token-guard-bash.py, token-guard-delegate.py\n\n" +
                     "Sonraki Adim: Claude Code v2.1.354+ ile yeni oturum acin. Ek tasarruf icin Graphify (github.com/safishamsi/graphify) onerilir.";
             }
             else

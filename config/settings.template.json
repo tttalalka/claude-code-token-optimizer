@@ -14,7 +14,6 @@
     "TASK_MAX_OUTPUT_LENGTH": "12000",
     "MAX_MCP_OUTPUT_TOKENS": "8000",
     "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS": "12000",
-    "CLAUDE_CODE_DISABLE_ARTIFACT": "1",
     "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS": "1",
     "CLAUDE_CODE_DISABLE_WORKFLOWS": "1",
     "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1",
@@ -289,7 +288,7 @@
     ]
   },
   "disableWorkflows": true,
-  "disableArtifact": true,
+  "disableArtifact": false,
   "respondToBashCommands": false,
   "enabledPlugins": {
     "superpowers@synced": false,
@@ -316,5 +315,6 @@
   "showClearContextOnPlanAccept": true,
   "autoCompactEnabled": true,
   "showTurnDuration": false,
-  "teammateDefaultModel": "haiku"
+  "teammateDefaultModel": "haiku",
+  "model": "opus"
 }
